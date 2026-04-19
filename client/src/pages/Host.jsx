@@ -11,7 +11,48 @@ function Host() {
   const [timeLeft, setTimeLeft] = useState(0);
   const [showDetails, setShowDetails] = useState(false);
   
+  const [bgmEnabled, setBgmEnabled] = useState(false);
+  
+  const waitingAudioRef = useRef(new Audio('/quiz_waiting_room_bgm.mp3')); // 대기실용 밝고 신나는 음악
+  const playingAudioRef = useRef(new Audio('/quiz_hurry_bgm.mp3')); // 문제풀이중 긴박한 음악
+  const resultsAudioRef = useRef(new Audio('/quiz_mid_ranking_sting_calm.mp3')); // 중간 순위
+  const endedAudioRef = useRef(new Audio('/quiz_final_ranking_fanfare.mp3')); // 최종 순위 팡파레
+  
   const initialized = useRef(false);
+
+  useEffect(() => {
+    waitingAudioRef.current.loop = true;
+    playingAudioRef.current.loop = true;
+    resultsAudioRef.current.loop = true;
+    endedAudioRef.current.loop = true;
+  }, []);
+
+  useEffect(() => {
+    const allAudios = [waitingAudioRef, playingAudioRef, resultsAudioRef, endedAudioRef];
+    
+    if (!bgmEnabled) {
+      allAudios.forEach(ref => ref.current.pause());
+      return;
+    }
+    
+    // 오디오 전환 로직
+    let targetAudio = waitingAudioRef;
+    if (gameState === 'playing') targetAudio = playingAudioRef;
+    else if (gameState === 'results') targetAudio = resultsAudioRef;
+    else if (gameState === 'ended') targetAudio = endedAudioRef;
+
+    allAudios.forEach(ref => {
+      if (ref !== targetAudio) ref.current.pause();
+    });
+
+    if (gameState !== 'waiting') {
+      targetAudio.current.currentTime = 0; // 대기실 외의 효과음/음악은 항상 처음부터 재생
+    }
+    
+    if (targetAudio.current.paused) {
+      targetAudio.current.play().catch(e => console.log('BGM Play Error:', e));
+    }
+  }, [gameState, bgmEnabled]);
 
   useEffect(() => {
     if (initialized.current) return;
@@ -112,7 +153,23 @@ function Host() {
   if (!roomCode) return <div className="app-container"><p className="text-4xl text-gradient">방 생성 중...</p></div>;
 
   return (
-    <div className="host-layout" style={{ overflowY: 'auto' }}>
+    <div className="host-layout" style={{ overflowY: 'auto', position: 'relative' }}>
+      
+      {/* BGM 컨트롤 버튼 */}
+      <button 
+         className="animate-fade-in"
+         onClick={() => setBgmEnabled(!bgmEnabled)}
+         style={{
+            position: 'absolute', top: '1.5rem', left: '2rem', padding: '0.8rem 1.5rem', 
+            borderRadius: '20px', fontSize: '1.2rem', zIndex: 100, cursor: 'pointer',
+            backgroundColor: bgmEnabled ? 'var(--success-color)' : 'rgba(255,255,255,0.2)',
+            color: 'white', border: 'none', boxShadow: '0 4px 6px rgba(0,0,0,0.3)',
+            transition: 'all 0.3s', fontWeight: 'bold'
+         }}
+      >
+         {bgmEnabled ? '🔊 BGM ON' : '🔈 BGM OFF'}
+      </button>
+
       {gameState === 'waiting' && (
         <div className="glass-panel" style={{ padding: '2rem', textAlign: 'center', minHeight: '100%', display: 'flex', flexDirection: 'column' }}>
           <h2 className="text-3xl font-black mb-2 py-2">참여자를 기다리는 중입니다...</h2>
