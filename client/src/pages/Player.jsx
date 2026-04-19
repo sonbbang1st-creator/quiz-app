@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useParams } from 'react-router-dom';
 import { socket } from '../socket';
+import { QRCodeSVG } from 'qrcode.react';
 
 function Player() {
   const { roomCode: paramRoomCode } = useParams();
@@ -11,6 +12,7 @@ function Player() {
   const [gameState, setGameState] = useState('waiting'); // waiting, playing, feedback, results, ended
   const [currentQuestion, setCurrentQuestion] = useState(null);
   const [feedback, setFeedback] = useState(null); // { isCorrect, points }
+  const [showInvite, setShowInvite] = useState(false);
 
   useEffect(() => {
     socket.connect();
@@ -63,6 +65,8 @@ function Player() {
     socket.emit('submitAnswer', { roomCode, answer });
     setGameState('waiting');
   };
+
+  const joinUrl = `${window.location.origin}/player/${roomCode}`;
 
   if (!isJoined) {
     return (
@@ -170,6 +174,35 @@ function Player() {
             <p className="text-2xl mt-4">최종 순위를 화면에서 확인하세요 👏</p>
          </div>
       )}
+
+      {showInvite && (
+        <div style={{
+          position: 'fixed', top: 0, left: 0, width: '100%', height: '100%', 
+          backgroundColor: 'rgba(0,0,0,0.85)', display: 'flex', flexDirection: 'column', 
+          justifyContent: 'center', alignItems: 'center', zIndex: 1000, padding: '2rem'
+        }}>
+          <div className="glass-panel text-center animate-slide-up" style={{ padding: '2rem', maxWidth: '350px', width: '100%' }}>
+             <h2 className="text-3xl font-black mb-2 text-gradient">초대 / 복구 핀번호</h2>
+             <p className="mb-4 text-muted">튕긴 친구에게 이 화면을 보여주세요!</p>
+             <div className="pin-display mb-4" style={{ fontSize: '3rem', padding: '0.5rem 1rem' }}>{roomCode}</div>
+             <div style={{ background: 'white', padding: '1rem', borderRadius: '16px', display: 'inline-block', marginBottom: '1.5rem' }}>
+                <QRCodeSVG value={joinUrl} size={150} />
+             </div>
+             <button className="btn btn-primary" style={{ width: '100%' }} onClick={() => setShowInvite(false)}>닫기</button>
+          </div>
+        </div>
+      )}
+
+      {isJoined && (
+        <button 
+          className="btn btn-secondary" 
+          style={{ position: 'fixed', bottom: '1rem', right: '1rem', padding: '0.5rem 1rem', fontSize: '1rem', borderRadius: '20px', zIndex: 100, boxShadow: '0 4px 6px rgba(0,0,0,0.3)' }}
+          onClick={() => setShowInvite(true)}
+        >
+          🤝 친구 초대/복구
+        </button>
+      )}
+
       <style>{`
         @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
       `}</style>

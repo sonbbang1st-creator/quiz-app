@@ -43,22 +43,49 @@ function initGameLogic(io, socket) {
   socket.on('joinRoom', ({ roomCode, playerName }) => {
     const room = rooms[roomCode];
     if (room) {
-      if (room.status !== 'waiting') {
-        socket.emit('error', '게임이 이미 시작되었습니다.');
+      if (room.status === 'ended') {
+        socket.emit('error', '게임이 이미 종료되었습니다.');
         return;
       }
-      if (Object.keys(room.players).length >= 50) {
+
+      const existingPlayerEntry = Object.entries(room.players).find(([id, p]) => p.name === playerName);
+      if (Object.keys(room.players).length >= 50 && !existingPlayerEntry) {
         socket.emit('error', '방의 최대 참가 인원(50명)이 초과되었습니다.');
         return;
       }
+      
       socket.join(roomCode);
-      // 플레이어 초기화
-      room.players[socket.id] = { name: playerName, score: 0, answered: false, currentPoints: 0 };
+      
+      // 유저 재접속 시 점수 데이터 승계
+      if (existingPlayerEntry) {
+         const oldSocketId = existingPlayerEntry[0];
+         room.players[socket.id] = { ...room.players[oldSocketId] };
+         if (oldSocketId !== socket.id) {
+             delete room.players[oldSocketId];
+         }
+      } else {
+         room.players[socket.id] = { name: playerName, score: 0, answered: false, currentPoints: 0, lastAnswer: null, lastIsCorrect: false };
+      }
+
       console.log(`Player ${playerName} (${socket.id}) joined room ${roomCode}`);
       
       socket.emit('joined', { roomCode, playerName });
-      // 호스트 화면에 새 플레이어 추가 알림
-      io.to(room.hostId).emit('playerJoined', { socketId: socket.id, name: playerName });
+      io.to(room.hostId).emit('playerJoined', { socketId: socket.id, name: playerName, score: room.players[socket.id].score });
+
+      // 게임 도중 접속 시 현재 문제 메타 데이터 전달
+      if (room.status === 'playing' && room.currentQuestionData) {
+         socket.emit('questionStarted', {
+           id: room.currentQuestionData.id,
+           type: room.currentQuestionData.type,
+           question: room.currentQuestionData.question,
+           options: room.currentQuestionData.options,
+           timeLimit: room.currentQuestionData.timeLimit,
+           multiplier: room.currentQuestionData.multiplier
+         });
+      } else if (room.status === 'results') {
+         socket.emit('resultsShown');
+      }
+
     } else {
       socket.emit('error', '존재하지 않는 방 번호입니다.');
     }
@@ -81,24 +108,31 @@ function initGameLogic(io, socket) {
         room.currentQuestionData = {
           answer: q.answer,
           type: q.type,
-          timeLimit: q.timeLimit || 20
+          timeLimit: q.timeLimit || 20,
+          id: q.id,
+          question: q.question,
+          options: q.options,
+          multiplier: q.multiplier || 1
         };
 
         // 문제 시작 전, 모든 플레이어의 상태 초기화
         for (const pid in room.players) {
           room.players[pid].answered = false;
           room.players[pid].currentPoints = 0;
+          room.players[pid].lastAnswer = null;
+          room.players[pid].lastIsCorrect = false;
         }
 
         // 호스트에게 답을 포함한 전체 정보를 전달 / 플레이어에게는 문제만 전달
-        socket.emit('questionStarted', q);
+        socket.emit('questionStarted', { ...q, multiplier: q.multiplier || 1 });
         
         socket.to(roomCode).emit('questionStarted', {
            id: q.id,
            type: q.type,
            question: q.question,
            options: q.options,
-           timeLimit: q.timeLimit || 20
+           timeLimit: q.timeLimit || 20,
+           multiplier: q.multiplier || 1
         });
         
         console.log(`Room ${roomCode} started question idx: ${room.currentQuestionIndex}`);
@@ -137,14 +171,18 @@ function initGameLogic(io, socket) {
          // 객관식은 answer (index) 일치 여부 확인
          isCorrect = (answer === qData.answer);
       } else if (qData.type === 'short-answer') {
-         // 주관식은 여러 정답 후보(배열) 중 하나라도 일치하면 정답
-         isCorrect = qData.answer.some(ans => ans.trim().toLowerCase() === String(answer).trim().toLowerCase());
+         // 주관식은 여러 정답 후보(배열) 중 하나라도 일치하면 정답 (모든 띄어쓰기 무시)
+         isCorrect = qData.answer.some(ans => ans.replace(/\s+/g, '').toLowerCase() === String(answer).replace(/\s+/g, '').toLowerCase());
       }
+      
+      player.lastAnswer = answer;
+      player.lastIsCorrect = isCorrect;
 
       if (isCorrect) {
          // 점수 로직: 기본점수 500 + 속도비례점수 최대 500 = 총 1000점 만점
          const ratio = remainingMs / timeLimitMs;
-         const points = Math.round(500 + (500 * ratio));
+         const multiplier = qData.multiplier || 1;
+         const points = Math.round(500 + (500 * ratio)) * multiplier;
          player.currentPoints = points;
          player.score += points;
       }

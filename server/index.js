@@ -18,7 +18,9 @@ const io = new Server(server, {
   cors: {
     origin: '*',
     methods: ['GET', 'POST']
-  }
+  },
+  pingInterval: 10000,
+  pingTimeout: 15000,
 });
 
 const PORT = process.env.PORT || 3001;

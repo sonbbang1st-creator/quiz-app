@@ -9,6 +9,7 @@ function Host() {
   const [currentQuestion, setCurrentQuestion] = useState(null);
   const [leaderboard, setLeaderboard] = useState([]);
   const [timeLeft, setTimeLeft] = useState(0);
+  const [showDetails, setShowDetails] = useState(false);
   
   const initialized = useRef(false);
 
@@ -30,6 +31,7 @@ function Host() {
       setCurrentQuestion(q);
       setGameState('playing');
       setTimeLeft(q.timeLimit);
+      setShowDetails(false); // 문제 시작 시 토글 초기화
     };
     const onAllPlayersAnswered = () => {
       // 자동으로 결과창을 보고 싶다면 아래 주석을 해제할 수 있습니다.
@@ -151,6 +153,11 @@ function Host() {
         <div className="glass-panel" style={{ height: '100%', display: 'flex', flexDirection: 'column', padding: '3rem' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }} className="mb-6">
             <h3 className="text-2xl text-muted">문제 {currentQuestion.id}</h3>
+            {currentQuestion.multiplier > 1 && (
+              <div className="text-4xl font-black text-gradient" style={{ animation: 'pulse 1.5s infinite' }}>
+                🔥 {currentQuestion.multiplier}배 찬스!
+              </div>
+            )}
             <div className="pin-display" style={{ fontSize: '3rem', padding: '0.5rem 2rem' }}>{timeLeft}</div>
           </div>
           
@@ -180,17 +187,21 @@ function Host() {
       {gameState === 'results' && (
         <div className="glass-panel text-center" style={{ height: '100%', display: 'flex', flexDirection: 'column', padding: '3rem' }}>
            
-           <div className="mb-8 animate-slide-up">
-              <h2 className="text-4xl text-muted mb-4">정답은...</h2>
+           <div className="mb-4 animate-slide-up" style={{ maxHeight: '25vh', display: 'flex', flexDirection: 'column' }}>
+              <h2 className="text-4xl text-muted mb-2">정답은...</h2>
               {currentQuestion?.type === 'multiple-choice' && (
-                <h1 className="text-6xl font-black" style={{ color: 'var(--success-color)', background: 'rgba(255,255,255,0.1)', display: 'inline-block', padding: '1rem 3rem', borderRadius: '16px' }}>
-                  {currentQuestion.options[currentQuestion.answer]}
-                </h1>
+                <div>
+                  <h1 className="text-6xl font-black" style={{ color: 'var(--success-color)', background: 'rgba(255,255,255,0.1)', display: 'inline-block', padding: '1rem 3rem', borderRadius: '16px' }}>
+                    {currentQuestion.options[currentQuestion.answer]}
+                  </h1>
+                </div>
               )}
               {currentQuestion?.type === 'short-answer' && (
-                <h1 className="text-6xl font-black" style={{ color: 'var(--success-color)', background: 'rgba(255,255,255,0.1)', display: 'inline-block', padding: '1rem 3rem', borderRadius: '16px' }}>
-                  {currentQuestion.answer.join(', ')}
-                </h1>
+                <div style={{ overflowY: 'auto', flex: 1, paddingBottom: '0.5rem' }}>
+                  <h1 className="text-4xl font-black" style={{ color: 'var(--success-color)', background: 'rgba(255,255,255,0.1)', display: 'inline-block', padding: '1rem 2rem', borderRadius: '16px', lineHeight: '1.4' }}>
+                    {currentQuestion.answer.join(', ')}
+                  </h1>
+                </div>
               )}
            </div>
 
@@ -198,21 +209,49 @@ function Host() {
 
            <h2 className="text-5xl font-black mb-6 text-gradient animate-slide-up">중간 순위</h2>
            
-           <div style={{ flex: 1, overflowY: 'auto', maxWidth: '800px', width: '100%', margin: '0 auto' }}>
-              {leaderboard.map((p, idx) => (
-                 <div key={idx} className="leaderboard-bar animate-fade-in" style={{ animationDelay: `${idx * 0.1}s` }}>
-                    <div className="leaderboard-fill" style={{ width: `${(p.score / Math.max((leaderboard[0]?.score || 1), 1)) * 100}%` }}></div>
-                    <div className="leaderboard-content">
-                       <span>{idx + 1}. {p.name}</span>
-                       <span>{p.score} 점</span>
-                    </div>
+           {!showDetails ? (
+             <div style={{ flex: 1, overflowY: 'auto', maxWidth: '800px', width: '100%', margin: '0 auto' }}>
+                {leaderboard.map((p, idx) => (
+                   <div key={idx} className="leaderboard-bar animate-fade-in" style={{ animationDelay: `${idx * 0.1}s` }}>
+                      <div className="leaderboard-fill" style={{ width: `${(p.score / Math.max((leaderboard[0]?.score || 1), 1)) * 100}%` }}></div>
+                      <div className="leaderboard-content">
+                         <span>{idx + 1}. {p.name}</span>
+                         <span>{p.score} 점</span>
+                      </div>
+                   </div>
+                ))}
+             </div>
+           ) : (
+              <div style={{ display: 'flex', gap: '2rem', flex: 1, minHeight: 0, width: '100%', textAlign: 'left' }}>
+                 <div className="glass-panel" style={{ flex: 1, padding: '1.5rem', border: '2px solid rgba(80,200,120,0.5)', overflowY: 'auto' }}>
+                    <h3 className="text-2xl mb-4" style={{ color: 'var(--success-color)' }}>🙆‍♂️ 정답자</h3>
+                    {leaderboard.filter(p => p.lastIsCorrect).map((p, idx) => (
+                       <div key={idx} className="text-xl mb-2">{p.name} (+{p.currentPoints || 0}점)</div>
+                    ))}
+                    {leaderboard.filter(p => p.lastIsCorrect).length === 0 && <p className="text-muted">없음</p>}
                  </div>
-              ))}
-           </div>
+                 <div className="glass-panel" style={{ flex: 1, padding: '1.5rem', border: '2px solid rgba(255,107,107,0.5)', overflowY: 'auto' }}>
+                    <h3 className="text-2xl mb-4" style={{ color: 'var(--danger-color)' }}>🙅‍♂️ 오답자</h3>
+                    {leaderboard.filter(p => !p.lastIsCorrect && p.answered).map((p, idx) => {
+                       let answerText = p.lastAnswer;
+                       if (currentQuestion.type === 'multiple-choice' && !isNaN(parseInt(p.lastAnswer))) {
+                          answerText = currentQuestion.options[parseInt(p.lastAnswer)] || '미제출';
+                       }
+                       return <div key={idx} className="text-xl mb-2">{p.name} (제출: <span style={{color: '#ffcccb'}}>{answerText || '미제출'}</span>)</div>
+                    })}
+                    {leaderboard.filter(p => !p.lastIsCorrect && p.answered).length === 0 && <p className="text-muted">없음</p>}
+                 </div>
+              </div>
+           )}
 
-           <button className="btn btn-primary mt-8" style={{ padding: '1.5rem', fontSize: '1.5rem' }} onClick={handleNextQuestion}>
-              다음 문제 진행하기
-           </button>
+           <div style={{ display: 'flex', justifyContent: 'center', gap: '1rem', marginTop: '2rem' }}>
+              <button className="btn btn-secondary" style={{ padding: '1.5rem', fontSize: '1.2rem' }} onClick={() => setShowDetails(!showDetails)}>
+                 {showDetails ? '⬅️ 순위판 보기' : '👀 정답/오답 상세 보기'}
+              </button>
+              <button className="btn btn-primary" style={{ padding: '1.5rem', fontSize: '1.5rem' }} onClick={handleNextQuestion}>
+                 다음 문제 진행하기 ➡️
+              </button>
+           </div>
         </div>
       )}
 
